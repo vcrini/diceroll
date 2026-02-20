@@ -129,3 +129,17 @@ func TestSpecialDieDCriticoAutoSuccessRegardlessThreshold(t *testing.T) {
 	}
 	t.Fatal("expected at least one critico auto-success path for special die d")
 }
+
+func TestClassicCriticoCAutoSuccessRegardlessThreshold(t *testing.T) {
+	// d1c always crits (max is 1), threshold is impossible, should still be automatic success.
+	total, breakdown, err := RollExpression("d1c > 2")
+	if err != nil {
+		t.Fatalf("unexpected classic c auto-success error: %v", err)
+	}
+	if total != 1 {
+		t.Fatalf("unexpected total for d1c: %d", total)
+	}
+	if !strings.HasSuffix(breakdown, " ok") {
+		t.Fatalf("expected automatic success on classic c critico, got %q", breakdown)
+	}
+}

@@ -249,6 +249,10 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 		if checkInclusive {
 			success = final >= checkTarget
 		}
+		if critDoubleOnSuccess && critTriggered {
+			// Classic critical ("c") on first die: automatic success in checks.
+			success = true
+		}
 		if critAutoSuccess {
 			success = true
 		}
