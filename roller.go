@@ -13,6 +13,7 @@ import (
 var (
 	diceBatchRe         = regexp.MustCompile(`(?i)^(.*?)(?:\s*x\s*(\d+))$`)
 	diceTermForDoubleRe = regexp.MustCompile(`(?i)(\d*)d(\d+[a-zA-Z]*)`)
+	diceTermRe          = regexp.MustCompile(`(?i)(\d*)d(\d+[a-zA-Z]*)`)
 )
 
 func ExpandRollInput(input string) ([]string, error) {
@@ -107,6 +108,8 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 	pieces := make([]string, 0, len(terms))
 	sum := 0
 	critEnabledOnFirstDice := false
+	critDoubleOnSuccess := false
+	critDaggerOnSuccess := false
 	critTriggered := false
 
 	for termIndex, raw := range terms {
@@ -136,12 +139,16 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 				}
 				count = v
 			}
-			sides, mode, critSuffix, convErr := parseDiceSidesSpec(sidesStr)
+			sides, mode, critSuffix, daggerCritSuffix, convErr := parseDiceSidesSpec(sidesStr)
 			if convErr != nil {
 				return 0, "", fmt.Errorf("facce non valide: %q", sidesStr)
 			}
-			if termIndex == 0 && critSuffix {
-				critEnabledOnFirstDice = true
+			if termIndex == 0 {
+				if critSuffix || daggerCritSuffix {
+					critEnabledOnFirstDice = true
+				}
+				critDoubleOnSuccess = critSuffix
+				critDaggerOnSuccess = daggerCritSuffix
 			}
 			if count > 1000 || sides > 100000 {
 				return 0, "", errors.New("limite dadi superato")
@@ -153,7 +160,7 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 					r := rand.Intn(sides) + 1
 					termTotal += r
 					rolls = append(rolls, strconv.Itoa(r))
-					if termIndex == 0 && critSuffix && r == sides {
+					if termIndex == 0 && critEnabledOnFirstDice && r == sides {
 						critTriggered = true
 					}
 					continue
@@ -163,20 +170,22 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 				chosen := ChooseMode(mode, r1, r2)
 				termTotal += chosen
 				rolls = append(rolls, fmt.Sprintf("%d|%d->%d", r1, r2, chosen))
-				if termIndex == 0 && critSuffix && chosen == sides {
+				if termIndex == 0 && critEnabledOnFirstDice && chosen == sides {
 					critTriggered = true
 				}
 			}
 			sum += sign * termTotal
-			modeSuffix := ""
+			suffix := strings.Builder{}
 			if mode != 0 {
-				modeSuffix = string(mode)
+				suffix.WriteByte(mode)
 			}
-			critSuffixStr := ""
 			if critSuffix {
-				critSuffixStr = "c"
+				suffix.WriteByte('c')
 			}
-			termPiece := fmt.Sprintf("%dd%d%s%s(%s)", count, sides, modeSuffix, critSuffixStr, strings.Join(rolls, "+"))
+			if daggerCritSuffix {
+				suffix.WriteByte('d')
+			}
+			termPiece := fmt.Sprintf("%dd%d%s(%s)", count, sides, suffix.String(), strings.Join(rolls, "+"))
 			if sign < 0 {
 				termPiece = "-" + termPiece
 			}
@@ -216,7 +225,15 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 			if success {
 				successExpr := checkOnSuccessExpr
 				if critEnabledOnFirstDice && critTriggered {
-					successExpr = doubleDiceCounts(successExpr)
+					if critDaggerOnSuccess {
+						var ok bool
+						successExpr, ok = daggerheartCriticalExpr(successExpr)
+						if !ok {
+							return 0, "", errors.New("espressione success non valida: nessun dado da massimizzare")
+						}
+					} else if critDoubleOnSuccess {
+						successExpr = doubleDiceCounts(successExpr)
+					}
 				}
 				_, successBreakdown, successErr := RollExpression(successExpr)
 				if successErr != nil {
@@ -248,35 +265,37 @@ func ChooseMode(mode byte, a int, b int) int {
 	}
 }
 
-func parseDiceSidesSpec(spec string) (sides int, mode byte, crit bool, err error) {
+func parseDiceSidesSpec(spec string) (sides int, mode byte, crit bool, daggerCrit bool, err error) {
 	m := regexp.MustCompile(`^(\d+)([a-zA-Z]*)$`).FindStringSubmatch(spec)
 	if len(m) != 3 {
-		return 0, 0, false, errors.New("invalid sides spec")
+		return 0, 0, false, false, errors.New("invalid sides spec")
 	}
 	sides, err = strconv.Atoi(m[1])
 	if err != nil || sides <= 0 {
-		return 0, 0, false, errors.New("invalid sides")
+		return 0, 0, false, false, errors.New("invalid sides")
 	}
 	suffix := strings.ToLower(strings.TrimSpace(m[2]))
 	for _, ch := range suffix {
 		switch ch {
-		case 'v':
-			if mode != 0 {
-				return 0, 0, false, errors.New("mode duplicate")
-			}
-			mode = 'v'
-		case 's':
-			if mode != 0 {
-				return 0, 0, false, errors.New("mode duplicate")
-			}
+			case 'v':
+				if mode != 0 {
+					return 0, 0, false, false, errors.New("mode duplicate")
+				}
+				mode = 'v'
+			case 's':
+				if mode != 0 {
+					return 0, 0, false, false, errors.New("mode duplicate")
+				}
 			mode = 's'
 		case 'c':
 			crit = true
+		case 'd', 'p':
+			daggerCrit = true
 		default:
-			return 0, 0, false, errors.New("unknown suffix")
+			return 0, 0, false, false, errors.New("unknown suffix")
 		}
 	}
-	return sides, mode, crit, nil
+	return sides, mode, crit, daggerCrit, nil
 }
 
 func doubleDiceCounts(expr string) string {
@@ -295,4 +314,32 @@ func doubleDiceCounts(expr string) string {
 		}
 		return fmt.Sprintf("%dd%s", count*2, m[2])
 	})
+}
+
+func daggerheartCriticalExpr(expr string) (string, bool) {
+	loc := diceTermRe.FindStringSubmatchIndex(expr)
+	if len(loc) != 6 {
+		return "", false
+	}
+	count := 1
+	if loc[2] >= 0 && loc[3] >= 0 {
+		countStr := strings.TrimSpace(expr[loc[2]:loc[3]])
+		if countStr != "" {
+			v, err := strconv.Atoi(countStr)
+			if err != nil || v <= 0 {
+				return "", false
+			}
+			count = v
+		}
+	}
+	sidesSpec := strings.TrimSpace(expr[loc[4]:loc[5]])
+	sides, _, _, _, err := parseDiceSidesSpec(sidesSpec)
+	if err != nil {
+		return "", false
+	}
+	bonus := count * sides
+	if bonus <= 0 {
+		return "", false
+	}
+	return strings.TrimSpace(expr) + "+" + strconv.Itoa(bonus), true
 }

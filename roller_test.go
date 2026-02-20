@@ -25,6 +25,22 @@ func TestRollExpressionBasicAndChecks(t *testing.T) {
 	if total != 1 || !strings.Contains(breakdown, "-> 2d1(") || !strings.Contains(breakdown, "= 5") {
 		t.Fatalf("expected doubled dice on crit success, got total=%d breakdown=%q", total, breakdown)
 	}
+
+	total, breakdown, err = RollExpression("d1cd>0 1d1+2")
+	if err != nil {
+		t.Fatalf("unexpected daggerheart cd check error: %v", err)
+	}
+	if total != 1 || !strings.Contains(breakdown, "->") || !strings.Contains(breakdown, " + 1") || !strings.Contains(breakdown, "= 4") {
+		t.Fatalf("expected daggerheart crit bonus on success expr, got total=%d breakdown=%q", total, breakdown)
+	}
+
+	total, breakdown, err = RollExpression("d1cp>0 1d1+2")
+	if err != nil {
+		t.Fatalf("unexpected daggerheart cp alias check error: %v", err)
+	}
+	if total != 1 || !strings.Contains(breakdown, "->") || !strings.Contains(breakdown, " + 1") || !strings.Contains(breakdown, "= 4") {
+		t.Fatalf("expected daggerheart alias crit bonus on success expr, got total=%d breakdown=%q", total, breakdown)
+	}
 }
 
 func TestParseRollBatchAndExpand(t *testing.T) {

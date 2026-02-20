@@ -35,12 +35,15 @@ Suffissi sul dado:
 - `v`: tira 2 volte e prende il valore maggiore (`d20v`)
 - `s`: tira 2 volte e prende il valore minore (`d20s`)
 - `c`: abilita il comportamento critico usato con `>`/`>=` (solo sul primo termine dado)
+- `cd`: critico stile daggerheart sul primo dado (solo con `>`/`>=` e `successExpr`)
+  - alias compatibile: `cp`
 
 Esempi:
 
 - `d20v+5`
 - `d20s+1`
 - `d20c>15 2d6+3`
+- `d20cd>10 1d6+2`
 
 ### Condizioni `>` e `>=`
 
@@ -56,12 +59,15 @@ Comportamento:
 - senza `successExpr`: append `ok`/`ko` al breakdown
 - con `successExpr`: se condizione vera, valuta anche `successExpr` e lo appende (`-> ...`)
 - con suffisso `c` sul primo dado e tiro massimo sul primo termine: in `successExpr` raddoppia il numero di dadi (`1d6` -> `2d6`)
+- con suffisso `cd` sul primo dado e tiro massimo sul primo termine: in `successExpr` aggiunge la massimizzazione del primo dado di `successExpr`
+  - esempio: `d20cd >10 1d6+2` con critico sul d20 equivale a `1d6+8` (`+2` originale + `+6` da dado massimizzato)
 
 Esempi:
 
 - `1d20+5 > 12`
 - `1d20 >= 10 2d6+1`
 - `d20c>15 d6+1`
+- `d20cd>10 1d6+2`
 
 ### Batch e input multipli
 
