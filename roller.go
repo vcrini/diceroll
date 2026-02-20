@@ -111,6 +111,7 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 	critDoubleOnSuccess := false
 	critDaggerOnSuccess := false
 	critTriggered := false
+	critAutoSuccess := false
 
 	for termIndex, raw := range terms {
 		token := strings.TrimSpace(raw)
@@ -127,6 +128,39 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 		}
 		if token == "" {
 			return 0, "", errors.New("token vuoto")
+		}
+		if strings.EqualFold(token, "d") {
+			r1 := rand.Intn(12) + 1
+			r2 := rand.Intn(12) + 1
+			termTotal := r1 + r2
+			sum += sign * termTotal
+			trait := "paura"
+			switch {
+			case r1 > r2:
+				trait = "speranza"
+			case r1 == r2:
+				trait = "critico"
+			}
+			if termIndex == 0 {
+				if hasCheck {
+					// Special die "d" behaves like daggerheart critical in check expressions.
+					critEnabledOnFirstDice = true
+					critDaggerOnSuccess = true
+				}
+				if r1 == r2 {
+					critTriggered = true
+					if hasCheck {
+						// Daggerheart special die: critical is always a success regardless of threshold.
+						critAutoSuccess = true
+					}
+				}
+			}
+			termPiece := fmt.Sprintf("d(%d|%d %s)", r1, r2, trait)
+			if sign < 0 {
+				termPiece = "-" + termPiece
+			}
+			pieces = append(pieces, termPiece)
+			continue
 		}
 		if i := strings.IndexAny(token, "dD"); i >= 0 {
 			countStr := strings.TrimSpace(token[:i])
@@ -214,6 +248,9 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 		success := final > checkTarget
 		if checkInclusive {
 			success = final >= checkTarget
+		}
+		if critAutoSuccess {
+			success = true
 		}
 		if checkOnSuccessExpr == "" {
 			if success {

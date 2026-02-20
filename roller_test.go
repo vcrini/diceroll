@@ -65,3 +65,67 @@ func TestChooseMode(t *testing.T) {
 		t.Fatalf("s mode should choose min, got %d", got)
 	}
 }
+
+func TestSpecialDieD(t *testing.T) {
+	total, breakdown, err := RollExpression("d")
+	if err != nil {
+		t.Fatalf("unexpected d error: %v", err)
+	}
+	if total < 2 || total > 24 {
+		t.Fatalf("special d total out of range: %d", total)
+	}
+	if !strings.Contains(breakdown, "d(") {
+		t.Fatalf("expected d breakdown, got %q", breakdown)
+	}
+	if !strings.Contains(breakdown, "speranza") &&
+		!strings.Contains(breakdown, "paura") &&
+		!strings.Contains(breakdown, "critico") {
+		t.Fatalf("expected d trait in breakdown, got %q", breakdown)
+	}
+}
+
+func TestSpecialDieDActsLikeCDInCheck(t *testing.T) {
+	foundCritPath := false
+	for i := 0; i < 1200; i++ {
+		total, breakdown, err := RollExpression("d > -1 d1+2")
+		if err != nil {
+			t.Fatalf("unexpected d check error: %v", err)
+		}
+		if total < 2 || total > 24 {
+			t.Fatalf("special d total out of range in check: %d", total)
+		}
+		if strings.Contains(breakdown, "->") {
+			// When "d" is critico (same dice), success expression gets +1 (max of d1).
+			if strings.Contains(breakdown, " + 1 = 4") || strings.Contains(breakdown, "+ 1 = 4") {
+				if !strings.Contains(breakdown, "critico") {
+					t.Fatalf("expected critico-triggered path, got %q", breakdown)
+				}
+				foundCritPath = true
+				break
+			}
+		}
+	}
+	if !foundCritPath {
+		t.Fatal("expected at least one crit-triggered d check path with +1 bonus")
+	}
+}
+
+func TestSpecialDieDCriticoAutoSuccessRegardlessThreshold(t *testing.T) {
+	// Threshold is impossible for "d" (max 24), so any success path must come from critico auto-success.
+	for i := 0; i < 5000; i++ {
+		total, breakdown, err := RollExpression("d > 100 d1+3")
+		if err != nil {
+			t.Fatalf("unexpected d auto-success error: %v", err)
+		}
+		if total < 2 || total > 24 {
+			t.Fatalf("special d total out of range: %d", total)
+		}
+		if strings.Contains(breakdown, "critico") && strings.Contains(breakdown, "->") {
+			if !strings.Contains(breakdown, "= 5") {
+				t.Fatalf("expected critico success expr with dagger bonus, got %q", breakdown)
+			}
+			return
+		}
+	}
+	t.Fatal("expected at least one critico auto-success path for special die d")
+}

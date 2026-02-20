@@ -24,6 +24,10 @@ go get github.com/vcrini/diceroll@latest
 ### Termini base
 
 - Dado: `NdM` (es. `2d6`, `d20`)
+- Dado speciale: `d` (alias per `2d12`)
+  - Se il primo tiro > secondo: `speranza`
+  - Se il primo tiro < secondo: `paura`
+  - Se uguali: `critico`
 - Somma/sottrazione: `2d6+d4+3`, `1d8-1`
 - Costanti: `+5`, `-2`
 - Clamp a zero: se il totale è negativo, ritorna `0`.
@@ -61,6 +65,10 @@ Comportamento:
 - con suffisso `c` sul primo dado e tiro massimo sul primo termine: in `successExpr` raddoppia il numero di dadi (`1d6` -> `2d6`)
 - con suffisso `cd` sul primo dado e tiro massimo sul primo termine: in `successExpr` aggiunge la massimizzazione del primo dado di `successExpr`
   - esempio: `d20cd >10 1d6+2` con critico sul d20 equivale a `1d6+8` (`+2` originale + `+6` da dado massimizzato)
+- con dado speciale `d` in un confronto (`>`/`>=`), `d` è trattato come `cd` automaticamente
+  - il trigger avviene su `critico` del dado `d` (i due d12 uguali)
+  - con `critico`, il check è sempre un successo anche se la soglia non è superata
+  - esempio: `d > 11 d6+2`
 
 Esempi:
 
@@ -68,6 +76,7 @@ Esempi:
 - `1d20 >= 10 2d6+1`
 - `d20c>15 d6+1`
 - `d20cd>10 1d6+2`
+- `d > 11 d6+2`
 
 ### Batch e input multipli
 
