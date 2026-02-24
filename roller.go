@@ -106,7 +106,10 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 	terms = append(terms, expr[start:])
 
 	pieces := make([]string, 0, len(terms))
+	destinyPieces := make([]string, 0, len(terms))
 	sum := 0
+	destinySum := 0
+	hasDestinyDie := false
 	critEnabledOnFirstDice := false
 	critDoubleOnSuccess := false
 	critDaggerOnSuccess := false
@@ -129,7 +132,7 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 		if token == "" {
 			return 0, "", errors.New("token vuoto")
 		}
-		if strings.EqualFold(token, "d") {
+		if token == "d" {
 			r1 := rand.Intn(12) + 1
 			r2 := rand.Intn(12) + 1
 			termTotal := r1 + r2
@@ -163,6 +166,7 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 			continue
 		}
 		if i := strings.IndexAny(token, "dD"); i >= 0 {
+			isDestinyDie := token[i] == 'D'
 			countStr := strings.TrimSpace(token[:i])
 			sidesStr := strings.TrimSpace(token[i+1:])
 			count := 1
@@ -177,6 +181,12 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 			if convErr != nil {
 				return 0, "", fmt.Errorf("facce non valide: %q", sidesStr)
 			}
+			if isDestinyDie {
+				if sides <= 1 {
+					return 0, "", fmt.Errorf("facce non valide: %q", sidesStr)
+				}
+				explodeSuffix = true
+			}
 			if termIndex == 0 {
 				if critSuffix || daggerCritSuffix {
 					critEnabledOnFirstDice = true
@@ -188,52 +198,41 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 				return 0, "", errors.New("limite dadi superato")
 			}
 			rolls := make([]string, 0, count)
+			destinyRolls := make([]string, 0, count)
 			termTotal := 0
+			destinyTermTotal := 0
 			for i := 0; i < count; i++ {
 				if mode == 0 {
-					dieParts := make([]string, 0, 4)
-					for {
-						r := rand.Intn(sides) + 1
-						termTotal += r
-						part := strconv.Itoa(r)
-						if explodeSuffix && r == sides {
-							part += "!"
-						}
-						dieParts = append(dieParts, part)
-						if termIndex == 0 && critEnabledOnFirstDice && r == sides {
-							critTriggered = true
-						}
-						if !(explodeSuffix && r == sides) {
-							break
-						}
-					}
+					r, dieParts, hitMax := rollSingleDie(sides, 0, explodeSuffix)
+					termTotal += r
 					rolls = append(rolls, strings.Join(dieParts, "+"))
+					if termIndex == 0 && critEnabledOnFirstDice && hitMax {
+						critTriggered = true
+					}
+					if isDestinyDie {
+						dr, dparts, _ := rollSingleDie(6, 0, true)
+						destinyTermTotal += dr
+						destinyRolls = append(destinyRolls, strings.Join(dparts, "+"))
+					}
 					continue
 				}
-				r1 := rand.Intn(sides) + 1
-				r2 := rand.Intn(sides) + 1
-				chosen := ChooseMode(mode, r1, r2)
-				chosenHitMax := chosen == sides
-				dieParts := []string{fmt.Sprintf("%d|%d->%d", r1, r2, chosen)}
-				termTotal += chosen
-				if explodeSuffix {
-					for chosen == sides {
-						extra := rand.Intn(sides) + 1
-						termTotal += extra
-						part := strconv.Itoa(extra)
-						if extra == sides {
-							part += "!"
-						}
-						dieParts = append(dieParts, part)
-						chosen = extra
-					}
-				}
+				r, dieParts, hitMax := rollSingleDie(sides, mode, explodeSuffix)
+				termTotal += r
 				rolls = append(rolls, strings.Join(dieParts, "+"))
-				if termIndex == 0 && critEnabledOnFirstDice && chosenHitMax {
+				if termIndex == 0 && critEnabledOnFirstDice && hitMax {
 					critTriggered = true
+				}
+				if isDestinyDie {
+					dr, dparts, _ := rollSingleDie(6, 0, true)
+					destinyTermTotal += dr
+					destinyRolls = append(destinyRolls, strings.Join(dparts, "+"))
 				}
 			}
 			sum += sign * termTotal
+			if isDestinyDie {
+				hasDestinyDie = true
+				destinySum += sign * destinyTermTotal
+			}
 			suffix := strings.Builder{}
 			if mode != 0 {
 				suffix.WriteByte(mode)
@@ -252,6 +251,13 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 				termPiece = "-" + termPiece
 			}
 			pieces = append(pieces, termPiece)
+			if isDestinyDie {
+				destinyPiece := fmt.Sprintf("%dd6e(%s)", count, strings.Join(destinyRolls, "+"))
+				if sign < 0 {
+					destinyPiece = "-" + destinyPiece
+				}
+				destinyPieces = append(destinyPieces, destinyPiece)
+			}
 			continue
 		}
 
@@ -271,6 +277,22 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 	if sum < 0 {
 		final = 0
 		breakdown = fmt.Sprintf("%s -> 0", breakdown)
+	}
+	if hasDestinyDie {
+		destinyFinal := destinySum
+		destinyBreakdown := strings.Join(destinyPieces, " + ")
+		if destinyFinal < 0 {
+			destinyFinal = 0
+			destinyBreakdown = destinyBreakdown + " -> 0"
+		}
+		chosen := final
+		source := "tratto"
+		if destinyFinal > chosen {
+			chosen = destinyFinal
+			source = "destino"
+		}
+		breakdown = fmt.Sprintf("%s | destino: %s = %d -> max=%d (%s)", breakdown, destinyBreakdown, destinyFinal, chosen, source)
+		final = chosen
 	}
 	if hasCheck {
 		success := final > checkTarget
@@ -315,6 +337,46 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 		}
 	}
 	return final, breakdown, nil
+}
+
+func rollSingleDie(sides int, mode byte, explode bool) (total int, parts []string, hitMax bool) {
+	if mode == 0 {
+		for {
+			r := rand.Intn(sides) + 1
+			total += r
+			part := strconv.Itoa(r)
+			if explode && r == sides {
+				part += "!"
+			}
+			parts = append(parts, part)
+			if r == sides {
+				hitMax = true
+			}
+			if !(explode && r == sides) {
+				break
+			}
+		}
+		return total, parts, hitMax
+	}
+	r1 := rand.Intn(sides) + 1
+	r2 := rand.Intn(sides) + 1
+	chosen := ChooseMode(mode, r1, r2)
+	hitMax = chosen == sides
+	parts = append(parts, fmt.Sprintf("%d|%d->%d", r1, r2, chosen))
+	total += chosen
+	if explode {
+		for chosen == sides {
+			extra := rand.Intn(sides) + 1
+			total += extra
+			part := strconv.Itoa(extra)
+			if extra == sides {
+				part += "!"
+			}
+			parts = append(parts, part)
+			chosen = extra
+		}
+	}
+	return total, parts, hitMax
 }
 
 func ChooseMode(mode byte, a int, b int) int {

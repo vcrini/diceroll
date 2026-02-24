@@ -174,3 +174,62 @@ func TestExplodingSuffixERejectsD1(t *testing.T) {
 		t.Fatal("expected error for d1e")
 	}
 }
+
+func TestUpperDTraitAndDestinyDie(t *testing.T) {
+	rand.Seed(2)
+	foundDestinyChoice := false
+	for i := 0; i < 300; i++ {
+		total, breakdown, err := RollExpression("D8+1")
+		if err != nil {
+			t.Fatalf("unexpected D roll error: %v", err)
+		}
+		if total <= 0 {
+			t.Fatalf("unexpected non-positive D total: %d (%q)", total, breakdown)
+		}
+		if !strings.Contains(breakdown, "destino:") || !strings.Contains(breakdown, "max=") {
+			t.Fatalf("expected destiny max breakdown, got %q", breakdown)
+		}
+		if strings.Contains(breakdown, "(destino)") {
+			foundDestinyChoice = true
+			break
+		}
+	}
+	if !foundDestinyChoice {
+		t.Fatal("expected at least one roll where destiny die is selected")
+	}
+}
+
+func TestUpperDRejectsOneSidedTraitDie(t *testing.T) {
+	if _, _, err := RollExpression("D1+1"); err == nil {
+		t.Fatal("expected error for D1+1")
+	}
+}
+
+func TestUpperD2IncludesDestinyAndExplodingNotation(t *testing.T) {
+	rand.Seed(3)
+	_, breakdown, err := RollExpression("D2+1")
+	if err != nil {
+		t.Fatalf("unexpected D2+1 error: %v", err)
+	}
+	if !strings.Contains(breakdown, "1d2e(") {
+		t.Fatalf("expected exploding trait die notation, got %q", breakdown)
+	}
+	if !strings.Contains(breakdown, "destino: 1d6e(") {
+		t.Fatalf("expected destiny die notation, got %q", breakdown)
+	}
+}
+
+func TestExpandRollInputWithCheckAndBatch(t *testing.T) {
+	values, err := ExpandRollInput("D8>3 2d8+1x4")
+	if err != nil {
+		t.Fatalf("unexpected expand error: %v", err)
+	}
+	if len(values) != 4 {
+		t.Fatalf("expected 4 expanded expressions, got %d (%#v)", len(values), values)
+	}
+	for i := range values {
+		if values[i] != "D8>3 2d8+1" {
+			t.Fatalf("unexpected expanded[%d]=%q", i, values[i])
+		}
+	}
+}
