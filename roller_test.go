@@ -1,6 +1,7 @@
 package diceroll
 
 import (
+	"math/rand"
 	"reflect"
 	"strings"
 	"testing"
@@ -141,5 +142,35 @@ func TestClassicCriticoCAutoSuccessRegardlessThreshold(t *testing.T) {
 	}
 	if !strings.HasSuffix(breakdown, " ok") {
 		t.Fatalf("expected automatic success on classic c critico, got %q", breakdown)
+	}
+}
+
+func TestExplodingSuffixE(t *testing.T) {
+	rand.Seed(1)
+	foundExplosion := false
+	for i := 0; i < 200; i++ {
+		total, breakdown, err := RollExpression("d6e")
+		if err != nil {
+			t.Fatalf("unexpected exploding dice error: %v", err)
+		}
+		if !strings.Contains(breakdown, "1d6e(") {
+			t.Fatalf("expected exploding suffix in breakdown, got %q", breakdown)
+		}
+		if strings.Contains(breakdown, "!") {
+			foundExplosion = true
+			if total <= 6 {
+				t.Fatalf("expected exploded total > 6, got %d breakdown=%q", total, breakdown)
+			}
+			break
+		}
+	}
+	if !foundExplosion {
+		t.Fatal("expected at least one exploding roll marker '!'")
+	}
+}
+
+func TestExplodingSuffixERejectsD1(t *testing.T) {
+	if _, _, err := RollExpression("d1e"); err == nil {
+		t.Fatal("expected error for d1e")
 	}
 }
