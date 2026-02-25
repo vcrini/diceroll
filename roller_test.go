@@ -233,3 +233,29 @@ func TestExpandRollInputWithCheckAndBatch(t *testing.T) {
 		}
 	}
 }
+
+func TestRollExpressionLabeledGroups(t *testing.T) {
+	total, breakdown, err := RollExpression("(4d1+1:slash)+(3d1:acid)")
+	if err != nil {
+		t.Fatalf("unexpected labeled groups error: %v", err)
+	}
+	if total != 8 {
+		t.Fatalf("expected total 8, got %d", total)
+	}
+	if breakdown != "5 (slash) + 3 (acid) = 8" {
+		t.Fatalf("unexpected labeled breakdown: %q", breakdown)
+	}
+}
+
+func TestRollExpressionLabeledGroupsWithNestedParens(t *testing.T) {
+	total, breakdown, err := RollExpression("((2d1+1):piercing)+(1d1:fire)")
+	if err != nil {
+		t.Fatalf("unexpected nested labeled groups error: %v", err)
+	}
+	if total != 4 {
+		t.Fatalf("expected total 4, got %d", total)
+	}
+	if breakdown != "3 (piercing) + 1 (fire) = 4" {
+		t.Fatalf("unexpected nested labeled breakdown: %q", breakdown)
+	}
+}
