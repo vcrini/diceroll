@@ -190,7 +190,7 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 				}
 				count = v
 			}
-			sides, mode, critSuffix, daggerCritSuffix, explodeSuffix, convErr := parseDiceSidesSpec(sidesStr)
+				sides, mode, modeDisplay, critSuffix, daggerCritSuffix, explodeSuffix, convErr := parseDiceSidesSpec(sidesStr)
 			if convErr != nil {
 				return 0, "", fmt.Errorf("facce non valide: %q", sidesStr)
 			}
@@ -246,10 +246,10 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 				hasDestinyDie = true
 				destinySum += sign * destinyTermTotal
 			}
-			suffix := strings.Builder{}
-			if mode != 0 {
-				suffix.WriteByte(mode)
-			}
+				suffix := strings.Builder{}
+				if modeDisplay != 0 {
+					suffix.WriteByte(modeDisplay)
+				}
 			if critSuffix {
 				suffix.WriteByte('c')
 			}
@@ -486,12 +486,12 @@ func rollSingleDie(sides int, mode byte, explode bool) (total int, parts []strin
 
 func ChooseMode(mode byte, a int, b int) int {
 	switch mode {
-	case 'v':
+	case 'v', 'a':
 		if a >= b {
 			return a
 		}
 		return b
-	case 's':
+	case 's', 'd':
 		if a <= b {
 			return a
 		}
@@ -501,42 +501,62 @@ func ChooseMode(mode byte, a int, b int) int {
 	}
 }
 
-func parseDiceSidesSpec(spec string) (sides int, mode byte, crit bool, daggerCrit bool, explode bool, err error) {
+func parseDiceSidesSpec(spec string) (sides int, mode byte, modeDisplay byte, crit bool, daggerCrit bool, explode bool, err error) {
 	m := regexp.MustCompile(`^(\d+)([a-zA-Z]*)$`).FindStringSubmatch(spec)
 	if len(m) != 3 {
-		return 0, 0, false, false, false, errors.New("invalid sides spec")
+		return 0, 0, 0, false, false, false, errors.New("invalid sides spec")
 	}
 	sides, err = strconv.Atoi(m[1])
 	if err != nil || sides <= 0 {
-		return 0, 0, false, false, false, errors.New("invalid sides")
+		return 0, 0, 0, false, false, false, errors.New("invalid sides")
 	}
 	suffix := strings.ToLower(strings.TrimSpace(m[2]))
+	prev := rune(0)
 	for _, ch := range suffix {
 		switch ch {
 		case 'v':
 			if mode != 0 {
-				return 0, 0, false, false, false, errors.New("mode duplicate")
+				return 0, 0, 0, false, false, false, errors.New("mode duplicate")
 			}
 			mode = 'v'
+			modeDisplay = 'v'
+		case 'a':
+			if mode != 0 {
+				return 0, 0, 0, false, false, false, errors.New("mode duplicate")
+			}
+			mode = 'v'
+			modeDisplay = 'a'
 		case 's':
 			if mode != 0 {
-				return 0, 0, false, false, false, errors.New("mode duplicate")
+				return 0, 0, 0, false, false, false, errors.New("mode duplicate")
 			}
 			mode = 's'
+			modeDisplay = 's'
+		case 'd':
+			if prev == 'c' {
+				daggerCrit = true
+				break
+			}
+			if mode != 0 {
+				return 0, 0, 0, false, false, false, errors.New("mode duplicate")
+			}
+			mode = 's'
+			modeDisplay = 'd'
 		case 'c':
 			crit = true
-		case 'd', 'p':
+		case 'p':
 			daggerCrit = true
 		case 'e':
 			explode = true
 		default:
-			return 0, 0, false, false, false, errors.New("unknown suffix")
+			return 0, 0, 0, false, false, false, errors.New("unknown suffix")
 		}
+		prev = ch
 	}
 	if explode && sides == 1 {
-		return 0, 0, false, false, false, errors.New("explode requires sides > 1")
+		return 0, 0, 0, false, false, false, errors.New("explode requires sides > 1")
 	}
-	return sides, mode, crit, daggerCrit, explode, nil
+	return sides, mode, modeDisplay, crit, daggerCrit, explode, nil
 }
 
 func doubleDiceCounts(expr string) string {
@@ -574,7 +594,7 @@ func daggerheartCriticalExpr(expr string) (string, bool) {
 		}
 	}
 	sidesSpec := strings.TrimSpace(expr[loc[4]:loc[5]])
-	sides, _, _, _, _, err := parseDiceSidesSpec(sidesSpec)
+	sides, _, _, _, _, _, err := parseDiceSidesSpec(sidesSpec)
 	if err != nil {
 		return "", false
 	}

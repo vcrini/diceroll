@@ -62,8 +62,14 @@ func TestChooseMode(t *testing.T) {
 	if got := ChooseMode('v', 7, 13); got != 13 {
 		t.Fatalf("v mode should choose max, got %d", got)
 	}
+	if got := ChooseMode('a', 7, 13); got != 13 {
+		t.Fatalf("a alias mode should choose max, got %d", got)
+	}
 	if got := ChooseMode('s', 7, 13); got != 7 {
 		t.Fatalf("s mode should choose min, got %d", got)
+	}
+	if got := ChooseMode('d', 7, 13); got != 7 {
+		t.Fatalf("d alias mode should choose min, got %d", got)
 	}
 }
 
@@ -257,5 +263,23 @@ func TestRollExpressionLabeledGroupsWithNestedParens(t *testing.T) {
 	}
 	if breakdown != "3 (piercing) + 1 (fire) = 4" {
 		t.Fatalf("unexpected nested labeled breakdown: %q", breakdown)
+	}
+}
+
+func TestModeAliasesAAndD(t *testing.T) {
+	total, breakdown, err := RollExpression("d1a+1")
+	if err != nil {
+		t.Fatalf("unexpected d1a error: %v", err)
+	}
+	if total != 2 || !strings.Contains(breakdown, "1d1a(") {
+		t.Fatalf("expected alias a to be preserved in breakdown, got total=%d breakdown=%q", total, breakdown)
+	}
+
+	total, breakdown, err = RollExpression("d1d+1")
+	if err != nil {
+		t.Fatalf("unexpected d1d error: %v", err)
+	}
+	if total != 2 || !strings.Contains(breakdown, "1d1d(") {
+		t.Fatalf("expected alias d to be preserved in breakdown, got total=%d breakdown=%q", total, breakdown)
 	}
 }
