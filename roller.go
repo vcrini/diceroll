@@ -61,6 +61,19 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 	if expr == "" {
 		return 0, "", errors.New("vuota")
 	}
+	if groups, ok := parseLabeledRollGroups(expr); ok {
+		parts := make([]string, 0, len(groups))
+		sum := 0
+		for _, g := range groups {
+			t, _, rollErr := RollExpression(g.Expr)
+			if rollErr != nil {
+				return 0, "", rollErr
+			}
+			sum += t
+			parts = append(parts, fmt.Sprintf("%d (%s)", t, g.Label))
+		}
+		return sum, fmt.Sprintf("%s = %d", strings.Join(parts, " + "), sum), nil
+	}
 	fullExpr := expr
 	checkTarget := 0
 	hasCheck := false
@@ -337,6 +350,98 @@ func RollExpression(expr string) (total int, breakdown string, err error) {
 		}
 	}
 	return final, breakdown, nil
+}
+
+type labeledRollGroup struct {
+	Expr  string
+	Label string
+}
+
+func parseLabeledRollGroups(input string) ([]labeledRollGroup, bool) {
+	s := strings.TrimSpace(input)
+	if s == "" {
+		return nil, false
+	}
+	groups := make([]labeledRollGroup, 0, 4)
+	i := 0
+	for i < len(s) {
+		for i < len(s) && s[i] == ' ' {
+			i++
+		}
+		if i >= len(s) || s[i] != '(' {
+			return nil, false
+		}
+		i++
+		start := i
+		depth := 1
+		for i < len(s) && depth > 0 {
+			switch s[i] {
+			case '(':
+				depth++
+			case ')':
+				depth--
+			}
+			i++
+		}
+		if depth != 0 {
+			return nil, false
+		}
+		inner := strings.TrimSpace(s[start : i-1])
+		colon := strings.LastIndex(inner, ":")
+		if colon <= 0 || colon >= len(inner)-1 {
+			return nil, false
+		}
+		expr := strings.TrimSpace(inner[:colon])
+		label := strings.TrimSpace(inner[colon+1:])
+		if expr == "" || label == "" {
+			return nil, false
+		}
+		expr = stripOuterParens(expr)
+		groups = append(groups, labeledRollGroup{Expr: expr, Label: label})
+		for i < len(s) && s[i] == ' ' {
+			i++
+		}
+		if i >= len(s) {
+			break
+		}
+		if s[i] != '+' {
+			return nil, false
+		}
+		i++
+	}
+	if len(groups) == 0 {
+		return nil, false
+	}
+	return groups, true
+}
+
+func stripOuterParens(s string) string {
+	out := strings.TrimSpace(s)
+	for len(out) >= 2 && out[0] == '(' && out[len(out)-1] == ')' {
+		depth := 0
+		ok := true
+		for i := 0; i < len(out); i++ {
+			switch out[i] {
+			case '(':
+				depth++
+			case ')':
+				depth--
+				if depth < 0 {
+					ok = false
+					break
+				}
+				if depth == 0 && i != len(out)-1 {
+					ok = false
+					break
+				}
+			}
+		}
+		if !ok || depth != 0 {
+			return out
+		}
+		out = strings.TrimSpace(out[1 : len(out)-1])
+	}
+	return out
 }
 
 func rollSingleDie(sides int, mode byte, explode bool) (total int, parts []string, hitMax bool) {
